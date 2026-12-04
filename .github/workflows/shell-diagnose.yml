@@ -1,0 +1,24 @@
+name: Shell concurrency diagnose
+
+on:
+  push:
+    branches: ['diagnose/**']
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Vanilla hooks_test.sh (first-ever-observed CI failure reproduction)
+        continue-on-error: true
+        run: bash tests/hooks_test.sh
+      - name: Concurrency stress harness (20 rounds x 100 parallel prompt-counter calls)
+        run: bash diagnostics/conc-stress.sh
+      - name: Summary
+        if: always()
+        run: |
+          echo "Vanilla suite exit outcome is visible in its own step above."
+          echo "Harness prints per-round counters and lost-increment tallies."
