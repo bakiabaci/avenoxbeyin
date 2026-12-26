@@ -1000,6 +1000,37 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         self.assertNotIn('Uretilen/guncellenen', human)
         self.assertFalse(any('uretildi/guncellendi' in item for item in report['recommendations']))
 
+    def test_turkish_single_digit_and_written_month_dates(self):
+        expected_dec5 = datetime(2026, 12, 5).timestamp()
+        for raw in ('5.12.2026', '05.12.2026', '5/12/2026', '5-12-2026', '5 Aralık 2026', '05 December 2026'):
+            with self.subTest(raw=raw):
+                self.assertEqual(triage_module._parse_timestamp(raw), expected_dec5)
+        self.assertEqual(triage_module._parse_timestamp('25 Aralık 2026'), datetime(2026, 12, 25).timestamp())
+        self.assertEqual(triage_module._parse_timestamp('1 S\u0327ubat 2026'), datetime(2026, 2, 1).timestamp())
+        for invalid in ('31 Şubat 2026', '32.12.2026', '12.34.2026'):
+            with self.subTest(invalid=invalid):
+                self.assertIsNone(triage_module._parse_timestamp(invalid))
+
+        now = datetime(2026, 12, 26, 12, 0, 0, tzinfo=timezone.utc).timestamp()
+        tasks = self.vault / 'tasks'
+        tasks.mkdir(exist_ok=True)
+        (tasks / 't1.md').write_text('---\ntitle: Tek Hane\nstatus: open\ncreated: 5.12.2026\n---\nİş.\n', encoding='utf-8')
+        (tasks / 't2.md').write_text('---\ntitle: Yazılı Ay\nstatus: open\ncreated: 25 Kasım 2026\n---\nİş.\n', encoding='utf-8')
+        (tasks / 't3.md').write_text('---\ntitle: Çift Hane\nstatus: open\ncreated: 05.12.2026\n---\nİş.\n', encoding='utf-8')
+        task_report = triage_module.scan_stale_tasks(self.vault, now, stale_days=14, state=self.state)
+        self.assertEqual((task_report['open_count'], task_report['stale_count'], task_report['undated_count']), (3, 3, 0))
+
+        knowledge = self.vault / 'knowledge'
+        knowledge.mkdir(exist_ok=True)
+        k1 = knowledge / 'k1.md'
+        k2 = knowledge / 'k2.md'
+        k1.write_text('---\ntitle: Tek Hane Bilgi\ncreated: 5.12.2026\n---\nNot.\n', encoding='utf-8')
+        k2.write_text('---\ntitle: Yazılı Ay Bilgi\ncreated: 1 Aralık 2026\n---\nNot.\n', encoding='utf-8')
+        for p in (k1, k2):
+            os.utime(p, (now - 86400, now - 86400))
+        digest = triage_module.scan_knowledge_digest(self.vault, now, digest_days=7, state=self.state)
+        self.assertEqual((digest['count'], digest['mtime_count']), (0, 0))
+
     def test_the_heading_of_a_utf16_task_is_not_read(self):
         # Its `tags: [gizli]` cannot be read either, so the heading must not become text by dropping its NULs.
         (self.vault / 'tasks').mkdir(exist_ok=True)

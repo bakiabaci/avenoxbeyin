@@ -89,7 +89,7 @@ def _parse_timestamp(val: str) -> float | None:
             return None
     match = DATE_PATTERN.fullmatch(val_str)
     if not match:
-        m_tr = re.search(r'(\d{2})[-/. ](\d{2})[-/. ](\d{4})', val_str)
+        m_tr = re.search(r'(?<!\d)(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4})(?!\d)', val_str)
         if m_tr:
             d, m, y = int(m_tr[1]), int(m_tr[2]), int(m_tr[3])
             try:
@@ -103,6 +103,11 @@ def _parse_timestamp(val: str) -> float | None:
                 return datetime(y, m, d).timestamp()
             except (ValueError, OverflowError, OSError):
                 return None
+        from beyin_v3_compact import DATE, _iso
+        m_word = DATE.search(unicodedata.normalize('NFC', val_str))
+        if m_word:
+            iso = _iso(m_word)
+            return _parse_timestamp(iso) if iso else None
         return None
 
     year, month, day = int(match[1]), int(match[2]), int(match[3])
