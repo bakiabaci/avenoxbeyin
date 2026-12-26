@@ -96,7 +96,7 @@ class CompanionFenceSummaryTest(unittest.TestCase):
             ('**Status:** 🟢 Active: first\n**Durum:** aktif: second\n', 2),
             ('## Active Threads\n**Status:** active\n**Durum:** 🟢 Aktif\n', 2),
             ('## Active Threads\n### Real\n**Status:** closed\n**Status:** active\n', 1),
-            ('## Active Threads\n### First\n## Other\n### Second\n', 2),
+            ('## Active Threads\n### First\n## Other\n### Second\n', 1),
             ('### First\n## Closed Threads\n### Historical\n', 1),
             # Existing empty-active fallback semantics are intentionally unchanged.
             ('## Active Threads\n## Closed Threads\n**Status:** active\n', 1),
@@ -136,8 +136,20 @@ class CompanionFenceSummaryTest(unittest.TestCase):
                     text = f'{active}### Açık iş\n\n## {title}\n### Biten bir\n### Biten iki\n'
                     self.assertEqual(companion.thread_section(text)[1], text.index('## ' + title))
                     self.assertEqual(self.count(text), 1)
-        # Only the closed titles end the section, not every word that starts alike.
-        self.assertEqual(self.count('## Active Threads\n### Bir\n## Kapasite\n### İki\n'), 2)
+        # Any non-active H2 heading ends the active section, matching _thread_topics().
+        self.assertEqual(self.count('## Active Threads\n### Bir\n## Kapasite\n### İki\n'), 1)
+
+    def test_non_active_h2_headings_end_the_active_section(self):
+        cases = (
+            ('## Aktif Konular\n### Konu 1\n## Bekleyenler\n### Bekleyen A\n### Bekleyen B\n', 1),
+            ('## Aktif Konular\n### Konu 1\n## Notlar\n### Not A\n', 1),
+            ('## Aktif Konular\n### Konu 1\n## Açıklamalar\n### Nasıl Kullanılır\n', 1),
+            ('## Aktif Konular\n### Konu 1\n## Bekleyenler\n### Bekleyen\n## Aktif\n### Konu 2\n', 2),
+        )
+        for text, expected in cases:
+            with self.subTest(text=text):
+                self.assertEqual(self.count(text), expected)
+                self.assertEqual(len(list(triage._thread_topics(text))), expected)
 
     def test_installed_json_and_human_do_not_recommend_false_compaction(self):
         text = '# Threads\n## Active Threads\n```md\n'

@@ -944,15 +944,15 @@ def scan_companion(vault: Path, state: Path | None = None, now: float | None = N
                 has_active_section = False
                 active_lines = []
                 for line in lines:
-                    word = _heading_word(line.strip()[2:]) if re.match(r'\s*##\s', line) else ''
-                    if word == 'open' or word.startswith(('active', 'aktif', 'acik')):
-                        in_active = True
-                        has_active_section = True
+                    if re.match(r'\s*##\s', line):
+                        word = _heading_word(line.strip()[2:])
+                        if word.startswith('aktif') or word in ('active', 'acik', 'open'):
+                            in_active = True
+                            has_active_section = True
+                        else:
+                            in_active = False
                         continue
-                    elif in_active and word.startswith(closed):
-                        in_active = False
-                        break
-                    elif in_active:
+                    if in_active:
                         active_lines.append(line)
 
                 if not has_active_section:
