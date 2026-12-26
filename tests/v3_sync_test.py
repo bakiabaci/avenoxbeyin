@@ -1054,6 +1054,23 @@ class SourceSyncTest(unittest.TestCase):
         self.assertEqual(self.module.rewrite_header(text, body, dict(metadata, tags=['c'])),
                          '---\n# sözleşme 2027\ntags: ["c"]\ntitle: Kira\n---\n')
 
+    def test_rewriting_multi_paragraph_block_scalar_keeps_yaml_and_comments(self):
+        for marker in ('|', '|-', '>-'):
+            with self.subTest(marker=marker):
+                text = (f'---\nid: t2\nkind: task\ntitle: {marker}\n  İlk paragraf\n\n'
+                        '  # blok içi metin\n\n  İkinci paragraf\n\n# üst yorum\nstatus: open\n---\nGövde\n')
+                metadata, body = self.module.parse(text)
+                wanted = dict(metadata, title='Yeni başlık')
+                header = self.module.rewrite_header(text, body, wanted)
+                self.assertEqual(header, '---\nid: t2\nkind: task\ntitle: "Yeni başlık"\n\n'
+                                         '# üst yorum\nstatus: open\n---\n')
+                self.assertEqual(self.module.parse(header + body), self.module.parse(self.module.render(wanted, body)))
+
+        plain = '---\nid: t2\nkind: task\ntitle: |\n  İlk paragraf\n\n  İkinci paragraf\nstatus: open\n---\nGövde\n'
+        metadata, body = self.module.parse(plain)
+        header = self.module.rewrite_header(plain, body, dict(metadata, title='Yeni başlık'))
+        self.assertEqual(header, '---\nid: t2\nkind: task\ntitle: "Yeni başlık"\nstatus: open\n---\n')
+
     def test_receipt_has_immutable_iso_created_at(self):
         self.write()
         self.engine.sync()

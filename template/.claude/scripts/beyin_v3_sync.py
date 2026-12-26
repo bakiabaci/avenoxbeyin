@@ -905,8 +905,15 @@ def rewrite_header(text, body, wanted):
             ] + [indent + name + ': ' + json.dumps(value[name], ensure_ascii=False) + newline
                  for name in value if name not in names]
         else:
-            kept = [] if _BLOCK_START.fullmatch(lines[at].partition(':')[2].strip()) else [  # a text block holds no comment
-                line for line in block if line.lstrip().startswith('#')]
+            if _BLOCK_START.fullmatch(lines[at].partition(':')[2].strip()):
+                while True:
+                    after = next((i for i in range(stop, end) if lines[i].strip()), end)
+                    if after >= end or lines[after][:1] not in (' ', '\t'):
+                        break
+                    stop = after + 1
+                kept = []  # a text block holds no comment
+            else:
+                kept = [line for line in block if line.lstrip().startswith('#')]
             lines[at:stop] = [_with_value(lines[at], value), *kept]
     header = ''.join(lines)
     try:
