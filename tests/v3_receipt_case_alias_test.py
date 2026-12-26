@@ -122,6 +122,42 @@ class ReceiptCaseAliasTest(unittest.TestCase):
                 hidden.add(source.upper())
         self.assertEqual(_hidden_ref_sources(self.db, refs), hidden)
 
+    def test_dot_and_empty_segments_are_folded_for_hidden_refs(self):
+        source = 'knowledge/ozel.md'
+        variants = ('./knowledge/ozel.md', 'knowledge//ozel.md', 'knowledge/./ozel.md')
+        self.record(source, visibility='private')
+        self.assertEqual(_hidden_ref_sources(self.db, variants), set(variants))
+
+        with ScratchDirectory(prefix='v3-receipt-dot-seg-') as temp:
+            vault = Path(temp)
+            (vault / 'receipts').mkdir()
+            (vault / 'knowledge').mkdir()
+            (vault / source).write_text('Synthetic private note.\n', encoding='utf-8')
+            for idx, ref in enumerate(variants):
+                event = {'event_id': f'dot-seg-{idx}', 'summary': f'Synthetic secret {idx}.',
+                         'created_at': '2026-10-25T12:00:00Z', 'refs': [ref]}
+                self.db.execute('INSERT INTO receipts VALUES (?,?)', (event['event_id'], json.dumps(event)))
+                receipt_path = 'receipts/' + hashlib.sha256(event['event_id'].encode()).hexdigest() + '.md'
+                (vault / receipt_path).write_text(event['summary'], encoding='utf-8')
+            with self.subTest(reader='latest_receipts'):
+                self.assertEqual(list(latest_receipts(self.db, vault)), [])
+            with self.subTest(reader='recent_receipts'):
+                items = recent_receipts(self.db, vault=vault, today=date(2026, 10, 25))['items']
+                self.assertEqual(len(items), len(variants))
+                for item in items:
+                    self.assertEqual(item['refs'], [])
+                    self.assertEqual(item['refs_withheld'], {'private': 1, 'missing': 0})
+
+        self.db.execute('DELETE FROM records')
+        self.db.execute('DELETE FROM markdown_sources')
+        self.db.execute('INSERT INTO metadata VALUES (?,?)',
+                        ('index_unreadable_sources', json.dumps([source])))
+        self.assertEqual(_hidden_ref_sources(self.db, variants), set(variants))
+        self.db.execute('DELETE FROM metadata')
+        self.db.execute('INSERT INTO metadata VALUES (?,?)',
+                        ('receipt_view_sources', json.dumps([source])))
+        self.assertEqual(_hidden_ref_sources(self.db, variants), set(variants))
+
 
 if __name__ == '__main__':
     unittest.main()

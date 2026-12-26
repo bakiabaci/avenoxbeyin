@@ -135,7 +135,7 @@ def _hidden_ref_sources(db, refs, vault=None, *, unresolved=None, may_be_missing
 
     def ref_key(ref):
         # Same fold as excluded directory names: NFC, Turkish i, not str.casefold() alone.
-        return '/'.join(dir_key(part) for part in ref.replace('\\', '/').split('/'))
+        return '/'.join(dir_key(part) for part in ref.replace('\\', '/').split('/') if part not in ('', '.'))
 
     hidden = {ref for ref in refs if sensitive_source(ref)}
     if vault is not None:
