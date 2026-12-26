@@ -427,8 +427,8 @@ _STATEMENT_PASSWORD = _pattern(
 # explains its fields instead of filling them, so the value cell has to look like a
 # credential, see _is_table_text(). A pipe inside the cell is escaped.
 _TABLE_ROW = _pattern(
-    r"""(?i)(?<!\\)\|""" + _SPACE + r"""*[*_~\x60]{0,6}""" + _NAME_START + r"""(?=\w)""" + _SECRET_NAME
-    + r"""[*_~\x60]{0,6}:?[*_~\x60]{0,6}""" + _SPACE + r"""*\|""" + _SPACE
+    r"""(?i)(?<!\\)\|""" + _SPACE + r"""*[*_~\x60]{0,6}""" + _NAME_START + r"""(?=\w)(?P<name>""" + _SECRET_NAME
+    + r""")[*_~\x60]{0,6}:?[*_~\x60]{0,6}""" + _SPACE + r"""*\|""" + _SPACE
     + r"""*(?P<redact>(?:\\{1,8}\||(?!\\{1,8}(?-i:[nrt]))[^|\s]){8,512})(?=""" + _SPACE
     + r"""*(?:\||\r|\n|\Z|(?-i:\\{1,8}[nr])))""")
 
@@ -1456,7 +1456,7 @@ _SHORT_COUNT = r"[0-9]{1,4}(?:[.,][0-9]{1,2})?[KkMm]"
 _COUNTS = _pattern(r"[~\u2248%]?(?:" + _GROUPED + r"|[0-9]+(?=/))(?:/[0-9]+(?![.,0-9])|[-\u2013/]" + _GROUPED
                      + r")*(?:/[a-zçğıöşü]{1,10})?(?:['\u2019][a-zçğıöşü]{1,20})?"
                      r"|" + _SHORT_COUNT + r"(?:[-\u2013/]" + _SHORT_COUNT + r")*(?:/[a-zçğıöşü]{1,10})?"
-                     r"|[$\u20ac\u20ba][0-9]+(?:[.,][0-9]+)*(?:/[a-zçğıöşü0-9]{1,10})?")
+                     r"|[$\u20ac\u20ba][0-9]+(?:[.,][0-9]+)*(?:/[a-zçğıöşüKM0-9]{1,10})?")
 _KEY_NAME_OR_PART = _pattern(r"[A-Z]+(?:_[A-Z]+[0-9]{0,2}|_[0-9]{1,2})+|[\w-]{0,8}(?:\.{3}|\u2026|\*{3,})[\w-]{0,6}")
 _KEY_LABEL = _pattern(r"(?i)(?:token|key|anahtar)[^ _-]*\Z")
 _ALGORITHM = r"(?:AES|RSA|ECDSA|SHA|HMAC|PKCS|HS|RS|ES|PS|GCM|CBC|CTR|PEM|DER|JWT|JWE|GPT|GLM|API|SSH|TLS)[0-9]{0,4}"
@@ -1525,7 +1525,7 @@ def _is_login_text(match):
             or _CREDENTIAL_LOOK.search(text) is None)
 
 
-def _is_table_text(value):
+def _is_table_text(value, name=''):
     """True when a table cell beside a label explains the field instead of holding its value.
 
     A value mixes letters with digits, or is a run of 16 or more lower-case ASCII letters.
@@ -1540,7 +1540,9 @@ def _is_table_text(value):
         return _reads_as_prose(text) or text != text.lower()
     if not (any(map(str.isdigit, text)) and any(map(str.isalpha, text))):
         return True
-    if _WEB_ADDRESS.match(text) or text.startswith(('/', './', '../', '~/')):
+    if (_WEB_ADDRESS.match(text) or text.startswith(('/', './', '../', '~/'))
+            or _DIGIT_TEXT.fullmatch(text)
+            or _BARE_TOKEN_NAME.match(name.strip()) and _COUNTS.fullmatch(text)):
         return True
     pieces = re.split(r"[-_./:+=()\[\],@]", text)
     if len(pieces) == 1:
@@ -1583,7 +1585,7 @@ def _match_span(pattern, text, match):
         start, stop = match.span('redact')
         while stop - start > 2 and text[start] == text[stop - 1] and text[start] in '*_~\x60"\'':
             start, stop = start + 1, stop - 1
-        return None if _is_table_text(text[start:stop]) else (start, stop)
+        return None if _is_table_text(text[start:stop], match['name']) else (start, stop)
     if pattern is _XML_SECRET:
         group = 'cdata_redact' if match.group('cdata_redact') is not None else 'redact'
         start, stop = match.start(group), match.end(group)
