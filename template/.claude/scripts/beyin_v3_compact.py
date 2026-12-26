@@ -994,7 +994,7 @@ def decisions(text, moved_lines, pattern=DECISION, checkpoint_cards=False):
             for index, heading, line in rows if pattern.match(lines[index])]
 
 
-def _following_open_list(lines, start, moved):
+def _following_open_list(lines, start, moved, min_indent=0):
     """Sibling list items below an empty open-work label, blank lines between skipped, each whole.
 
     A deeper-indented line belongs to the item above it, and so does one that _wraps it: a wrapped
@@ -1034,7 +1034,8 @@ def _following_open_list(lines, start, moved):
                 items[-1] += ' ' + body.strip()
             continue
         bullet = ITEM.match(body)
-        if not bullet or column > 3 or (indent is not None and indent != column) or RULE.match(line):
+        if (not bullet or column < min_indent or (min_indent == 0 and column > 3)
+                or (indent is not None and indent != column) or RULE.match(line)):
             break
         item = body[bullet.end():].strip()
         labelled = item.startswith('[ ]') and OPEN_ITEM.match(body) is not None
@@ -1125,16 +1126,18 @@ def open_items(text, moved_lines, now):
         moment = stamp(heading, heading=True) if heading else None
         if moment and moment[0] >= first:
             item = match[1]
+            bulleted = bool(ITEM.match(line.lstrip(' \t')))
+            min_indent = _column(line) + 1 if bulleted else 0
             if item is not None:
                 item = _open_text(lines, index, item, moved)
                 found.append((heading, item))
-                if _done(item) and re.match(r' {0,3}\*\*', line):  # the list below a finished value can still be open
+                if _done(item) and (bulleted or re.match(r' {0,3}\*\*', line)):  # the list below a finished value can still be open
                     start = index + 1
                     while start < len(lines) and _wraps(lines[start - 1], lines[start].rstrip('\r\n')):
                         start += 1
-                    found.extend((heading, below) for below in _following_open_list(lines, start, moved) if '[ ]' in below)
-            elif re.match(r' {0,3}\*\*', line):
-                found.extend((heading, item) for item in _following_open_list(lines, index + 1, moved))
+                    found.extend((heading, below) for below in _following_open_list(lines, start, moved, min_indent) if '[ ]' in below)
+            elif bulleted or re.match(r' {0,3}\*\*', line):
+                found.extend((heading, item) for item in _following_open_list(lines, index + 1, moved, min_indent))
     found = [(heading, _one_line(item)) for heading, item in found]
     return [(heading, item) for heading, item in found if not _placeholder(item) and not _done(item)]
 

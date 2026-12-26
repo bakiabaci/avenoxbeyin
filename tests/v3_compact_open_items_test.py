@@ -259,6 +259,44 @@ class OpenItemCarryTest(unittest.TestCase):
         self.assertIn(listed, self.archive.read_text(encoding='utf-8'))
         self.assertEqual(self.threads.read_bytes(), THREADS.encode('utf-8'))
 
+    def test_nested_open_items_below_a_bulleted_open_label_are_carried(self):
+        cases = (
+            ('spaces', ('- **Açık:**',
+                        '  - Deploy öncesi migration kontrol et',
+                        '  - [ ] Müşteriye e-posta gönder',
+                        '- **Sonuç:** Testler yeşil.'),
+             ['Deploy öncesi migration kontrol et', '[ ] Müşteriye e-posta gönder']),
+            ('tab', ('- **Açık:**',
+                     '\t- Görev A',
+                     '\t- [ ] Görev B',
+                     '- **Sonuç:** Testler yeşil.'),
+             ['Görev A', '[ ] Görev B']),
+            ('asterisk', ('* **Açık:**',
+                          '  - Kontrol et'),
+             ['Kontrol et']),
+            ('boxed', ('- [ ] **Açık:**',
+                       '  - Kutu altı görev'),
+             ['Kutu altı görev']),
+            ('checked parent', ('- **Açık:** [x] Bitti',
+                                '  - [ ] Alt görev kaldı',
+                                '  - [x] Alt görev bitti',
+                                '- [ ] Kardeş görev'),
+             ['[ ] Alt görev kaldı']),
+        )
+        for name, lines, expected in cases:
+            with self.subTest(name):
+                self.write(self.last, '# Son oturum\n\n' + card(24, 18, 'a0000001') + card(23, 10, 'b0000002', *lines))
+                self.write(self.threads, THREADS)
+                report = self.compact()['files']['Last-Session.md']
+                self.assertEqual(report['status'], 'compacted')
+                threads = self.threads.read_text(encoding='utf-8')
+                self.assertEqual(report.get('open_items_carried', 0), len(expected))
+                for item in expected:
+                    self.assertIn(f'- Açık: {item} (kart:', threads)
+                self.assertNotIn('Testler yeşil', threads)
+                self.assertNotIn('Alt görev bitti', threads)
+                self.assertNotIn('Kardeş görev', threads)
+
     def test_items_already_in_threads_and_retries_add_nothing(self):
         self.write(self.last, self.cards())
         self.write(self.threads, THREADS.replace('**Durum:** sürüyor.',
