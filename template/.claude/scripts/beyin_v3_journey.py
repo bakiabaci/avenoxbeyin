@@ -24,13 +24,16 @@ from beyin_v3 import (
 from beyin_v3_compact import DATE as _WRITTEN_DATE_RE, MONTHS as _MONTH_NAMES, _frontmatter_end, archive_directory
 from beyin_v3_hygiene import companion_names, fold
 from beyin_v3_projections import (
+    RECEIPT_VIEW_SOURCES_ROW,
     _hidden_ref_sources,
     _local_zone,
     _receipt_instant,
+    _stored_names,
     _withheld_view_receipts,
     external_work_reason,
     is_distilled_note,
     is_receipt_view_source,
+    receipt_view_rows,
 )
 from beyin_v3_recap import plain_text, source_filter, write_human_output
 from beyin_v3_triage import _threads_source, _unfenced_thread_lines
@@ -515,6 +518,9 @@ def collect_journey(
     ).fetchone() is not None
     if has_records:
         seen_sources = set()
+        proven_views = {path.replace('\\', '/') for path, _ in receipt_view_rows(db)} | {
+            path.replace('\\', '/') for path in _stored_names(db, RECEIPT_VIEW_SOURCES_ROW)
+        }
         for (payload,) in db.execute('SELECT payload FROM records ORDER BY id'):
             try:
                 record = json.loads(payload)
@@ -535,7 +541,7 @@ def collect_journey(
             rel = source.replace('\\', '/')
             if rel in seen_sources:
                 continue
-            if rel in _NON_CONTENT_NOTES or is_receipt_view_source(rel, proven=True):
+            if rel in _NON_CONTENT_NOTES or is_receipt_view_source(rel) or rel in proven_views:
                 continue
             if _is_companion_structural(rel, comp_dirs):
                 continue

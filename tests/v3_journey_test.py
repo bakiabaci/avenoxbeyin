@@ -573,6 +573,51 @@ class JourneyMonthlyCountsTest(unittest.TestCase):
         self.assertEqual(closed, {'2026-10': 1, '2026-11': 2})
         self.assertEqual(payload['omitted']['undated']['closed_threads'], 1)
 
+    def test_plain_daily_notes_are_counted_while_proven_receipt_views_stay_excluded(self):
+        """Plain daily/YYYY-MM-DD.md human notes count; proven views and legacy v3 paths stay excluded."""
+        from datetime import date
+        from beyin_v3_projections import RECEIPT_VIEW_SOURCES_ROW
+
+        _, vault, state, _ = self._make_vault()
+        with closing(sqlite3.connect(':memory:')) as db:
+            db.execute('CREATE TABLE records(id TEXT PRIMARY KEY, payload TEXT NOT NULL)')
+            db.execute('CREATE TABLE receipt_flat_views(path TEXT PRIMARY KEY, hash TEXT NOT NULL)')
+            db.execute('CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+
+            def add_note(note_id: str, source: str, created: str | None = None, *, generated: bool = False):
+                path = vault / source
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('# Test\n', encoding='utf-8')
+                rec = {
+                    'id': note_id,
+                    'source': source,
+                    'kind': 'note',
+                    'visibility': 'public',
+                    'trust': 'trusted',
+                    'generated': generated,
+                }
+                if created is not None:
+                    rec['created'] = created
+                db.execute('INSERT INTO records VALUES (?, ?)', (note_id, json.dumps(rec)))
+
+            add_note('human-dated', 'daily/2026-10-05.md', '2026-10-05')
+            add_note('human-undated', 'daily/2026-10-06.md')
+            add_note('tracked-view', 'daily/2026-10-07.md', '2026-10-07')
+            add_note('metadata-view', 'daily/2026-10-08.md', '2026-10-08')
+            add_note('legacy-v3-view', 'daily/v3/2026-10-09.md', '2026-10-09')
+
+            db.execute('INSERT INTO receipt_flat_views VALUES (?, ?)', ('daily/2026-10-07.md', 'deadbeef'))
+            db.execute(
+                'INSERT INTO metadata VALUES (?, ?)',
+                (RECEIPT_VIEW_SOURCES_ROW, json.dumps(['daily/2026-10-08.md'])),
+            )
+
+            payload = journey.collect_journey(vault, state, None, db, today=date(2026, 10, 10))
+
+        self.assertEqual(payload['totals']['notes'], 1)
+        self.assertEqual(payload['totals']['total'], 1)
+        self.assertEqual(payload['omitted']['undated']['notes'], 1)
+
 
 if __name__ == '__main__':
     unittest.main()
